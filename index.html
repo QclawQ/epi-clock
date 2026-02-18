@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>epi-clock — Horvath Epigenetic Age Calculator</title>
+<meta name="description" content="Interactive Horvath Pan-Tissue Epigenetic Clock. Calculate biological age from CpG methylation data in your browser.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧬</text></svg>">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#06080c;--bg2:#0c1018;--bg3:#0f1520;--bg4:#141c28;
+  --accent:#00e5bf;--accent-dim:#00e5bf60;--accent-glow:#00e5bf20;
+  --text:#e2e8f0;--text2:#8892a4;--text3:#4a5568;
+  --border:#1a2332;--red:#ff5f57;--yellow:#febc2e;--green:#28c840;
+  --mono:'SF Mono','Fira Code','JetBrains Mono','Cascadia Code','Consolas',monospace;
+  --sans:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+}
+html{scroll-behavior:smooth;-webkit-font-smoothing:antialiased}
+body{font-family:var(--sans);background:var(--bg);color:var(--text);line-height:1.6;overflow-x:hidden}
+::selection{background:var(--accent);color:var(--bg)}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+
+.container{max-width:960px;margin:0 auto;padding:0 clamp(1rem,4vw,2rem)}
+
+/* Nav */
+.topbar{padding:1rem 0;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100;background:rgba(6,8,12,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.topbar-inner{display:flex;align-items:center;justify-content:space-between;max-width:960px;margin:0 auto;padding:0 clamp(1rem,4vw,2rem)}
+.topbar a{font-family:var(--mono);font-size:.8rem;color:var(--text2)}
+.topbar a:hover{color:var(--accent);text-decoration:none}
+.topbar .logo{font-size:1rem;font-weight:700;color:var(--accent)}
+
+/* Hero */
+.hero{padding:4rem 0 3rem;text-align:center}
+.hero h1{font-size:clamp(2rem,6vw,3.5rem);font-weight:800;letter-spacing:-.03em;margin-bottom:.5rem}
+.hero h1 span{background:linear-gradient(135deg,var(--accent),#00b4d8);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.hero .sub{font-family:var(--mono);font-size:.85rem;color:var(--text2);margin-bottom:1.5rem}
+.hero p{color:var(--text2);max-width:600px;margin:0 auto 2rem;font-size:.95rem}
+.badge{display:inline-block;font-family:var(--mono);font-size:.7rem;padding:.25rem .75rem;border:1px solid var(--border);border-radius:100px;color:var(--text3);margin-bottom:1rem}
+
+/* Sections */
+.section{padding:3rem 0}
+.section-title{font-family:var(--mono);font-size:.75rem;color:var(--accent);letter-spacing:.1em;text-transform:uppercase;margin-bottom:1.5rem}
+
+/* Terminal */
+.terminal{background:var(--bg);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:2rem}
+.terminal-bar{display:flex;align-items:center;gap:.75rem;padding:.5rem .75rem;background:var(--bg4);border-bottom:1px solid var(--border)}
+.terminal-dots{display:flex;gap:5px}
+.terminal-dots i{width:8px;height:8px;border-radius:50%;display:block}
+.terminal-dots i:nth-child(1){background:var(--red)}
+.terminal-dots i:nth-child(2){background:var(--yellow)}
+.terminal-dots i:nth-child(3){background:var(--green)}
+.terminal-title{font-family:var(--mono);font-size:.7rem;color:var(--text3)}
+.terminal-body{padding:1rem;font-family:var(--mono);font-size:.72rem;line-height:1.6;color:var(--text2);overflow-x:auto;white-space:pre}
+
+/* Interactive Calculator */
+.calc-grid{display:grid;grid-template-columns:1fr 1fr;gap:2rem;margin-bottom:2rem}
+@media(max-width:768px){.calc-grid{grid-template-columns:1fr}}
+
+.calc-panel{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:1.5rem}
+.calc-panel h3{font-family:var(--mono);font-size:.9rem;margin-bottom:1rem;color:var(--text)}
+
+.input-group{margin-bottom:.75rem}
+.input-group label{display:block;font-family:var(--mono);font-size:.7rem;color:var(--text3);margin-bottom:.25rem}
+.input-group input,.input-group select{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;color:var(--text);font-family:var(--mono);font-size:.8rem;outline:none;transition:border-color .2s}
+.input-group input:focus{border-color:var(--accent)}
+
+.cpg-table{width:100%;border-collapse:collapse;margin:1rem 0}
+.cpg-table th,.cpg-table td{padding:.35rem .5rem;text-align:left;font-family:var(--mono);font-size:.68rem;border-bottom:1px solid var(--border)}
+.cpg-table th{color:var(--accent);font-weight:600;position:sticky;top:0;background:var(--bg3)}
+.cpg-table td{color:var(--text2)}
+.cpg-table input{width:70px;background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:.25rem .4rem;color:var(--text);font-family:var(--mono);font-size:.7rem;text-align:right}
+.cpg-table input:focus{border-color:var(--accent);outline:none}
+.cpg-scroll{max-height:400px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;background:var(--bg3)}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;gap:.5rem;padding:.6rem 1.25rem;border:1px solid var(--accent-dim);border-radius:6px;background:transparent;color:var(--accent);font-family:var(--mono);font-size:.8rem;cursor:pointer;transition:all .2s}
+.btn:hover{background:var(--accent-glow);border-color:var(--accent);box-shadow:0 0 20px var(--accent-glow)}
+.btn-row{display:flex;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem}
+
+/* Results */
+.result-box{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:1.5rem;margin-bottom:1.5rem;display:none}
+.result-box.show{display:block}
+.result-big{font-family:var(--mono);font-size:2.5rem;font-weight:800;color:var(--accent);line-height:1.2}
+.result-label{font-family:var(--mono);font-size:.7rem;color:var(--text3);text-transform:uppercase;letter-spacing:.08em}
+.result-row{display:flex;gap:2rem;margin:1.5rem 0;flex-wrap:wrap}
+.result-item{flex:1;min-width:120px}
+
+/* Age bars */
+.age-bar-wrap{margin:.75rem 0}
+.age-bar-label{font-family:var(--mono);font-size:.7rem;color:var(--text2);margin-bottom:.25rem}
+.age-bar-track{height:20px;background:var(--bg);border:1px solid var(--border);border-radius:4px;overflow:hidden;position:relative}
+.age-bar-fill{height:100%;border-radius:3px;transition:width .6s cubic-bezier(.16,1,.3,1)}
+.age-bar-fill.bio{background:linear-gradient(90deg,var(--accent),#00b4d8)}
+.age-bar-fill.chrono{background:linear-gradient(90deg,var(--yellow),#f59e0b80)}
+.age-bar-val{position:absolute;right:6px;top:50%;transform:translateY(-50%);font-family:var(--mono);font-size:.65rem;color:var(--text)}
+
+/* Accel badge */
+.accel-badge{display:inline-flex;align-items:center;gap:.4rem;padding:.4rem .8rem;border-radius:6px;font-family:var(--mono);font-size:.85rem;font-weight:700}
+.accel-badge.decel{background:#00e5bf18;color:#00e5bf;border:1px solid #00e5bf40}
+.accel-badge.accel{background:#ff5f5718;color:#ff5f57;border:1px solid #ff5f5740}
+.accel-badge.normal{background:#febc2e18;color:#febc2e;border:1px solid #febc2e40}
+
+/* Info cards */
+.info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.5rem;margin-bottom:2rem}
+.info-card{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:1.25rem}
+.info-card h4{font-family:var(--mono);font-size:.85rem;margin-bottom:.75rem;color:var(--text)}
+.info-card p,.info-card li{font-size:.82rem;color:var(--text2);line-height:1.6}
+.info-card ul{padding-left:1.25rem}
+.info-card li{margin-bottom:.25rem}
+
+/* CpG detail table */
+.detail-table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.65rem}
+.detail-table th{color:var(--accent);text-align:left;padding:.35rem .5rem;border-bottom:1px solid var(--accent-dim);font-weight:600}
+.detail-table td{padding:.3rem .5rem;border-bottom:1px solid var(--border);color:var(--text2)}
+.detail-table tr:hover td{background:var(--bg4)}
+.detail-scroll{max-height:300px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;margin-top:1rem}
+
+/* Footer */
+.footer{padding:2rem 0;border-top:1px solid var(--border);text-align:center;margin-top:2rem}
+.footer p{font-family:var(--mono);font-size:.7rem;color:var(--text3)}
+.footer a{color:var(--accent)}
+
+/* Responsive */
+@media(max-width:480px){
+  .result-row{flex-direction:column;gap:1rem}
+  .result-big{font-size:2rem}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-inner">
+    <a href="https://qclawq.github.io" class="logo">← Q's Build Lab</a>
+    <a href="https://github.com/QclawQ/epi-clock" target="_blank">github ↗</a>
+  </div>
+</div>
+
+<div class="container">
+
+<div class="hero">
+  <div class="badge">pure python · zero dependencies · 1,039 loc</div>
+  <h1>🧬 <span>epi-clock</span></h1>
+  <div class="sub">Horvath Pan-Tissue Epigenetic Clock (2013)</div>
+  <p>Predict biological age from DNA methylation beta values. Interactive calculator below — try the demo data or enter your own CpG values.</p>
+</div>
+
+<!-- Interactive Calculator -->
+<div class="section">
+  <div class="section-title">// interactive calculator</div>
+
+  <div class="btn-row">
+    <button class="btn" onclick="loadDemo('young')">🟢 Young Adult (25y)</button>
+    <button class="btn" onclick="loadDemo('middle')">🟡 Middle-aged (50y)</button>
+    <button class="btn" onclick="loadDemo('elderly')">🔴 Elderly (75y)</button>
+    <button class="btn" onclick="clearAll()">⌫ Clear</button>
+  </div>
+
+  <div class="calc-grid">
+    <div class="calc-panel">
+      <h3>⌨️ Input</h3>
+      <div class="input-group">
+        <label>Chronological Age (optional)</label>
+        <input type="number" id="chrono-age" placeholder="e.g. 45" min="0" max="120" step="1">
+      </div>
+      <div class="cpg-scroll" id="cpg-scroll">
+        <table class="cpg-table">
+          <thead><tr><th>CpG Site</th><th>Gene</th><th>β Value</th></tr></thead>
+          <tbody id="cpg-body"></tbody>
+        </table>
+      </div>
+      <div style="margin-top:1rem">
+        <button class="btn" onclick="calculate()" style="width:100%;justify-content:center;font-weight:700">
+          🧬 Calculate Biological Age
+        </button>
+      </div>
+    </div>
+
+    <div class="calc-panel">
+      <h3>📊 Result</h3>
+      <div id="result-area">
+        <div style="text-align:center;padding:3rem 1rem;color:var(--text3)">
+          <div style="font-size:2rem;margin-bottom:.5rem">🧬</div>
+          <div style="font-family:var(--mono);font-size:.8rem">Load demo data or enter CpG values, then click Calculate</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Demo Output -->
+<div class="section">
+  <div class="section-title">// demo output</div>
+  <div class="terminal">
+    <div class="terminal-bar">
+      <span class="terminal-dots"><i></i><i></i><i></i></span>
+      <span class="terminal-title">$ python3 epi_clock.py demo</span>
+    </div>
+    <div class="terminal-body">╔══════════════════════════════════════════════════════════════╗
+║           HORVATH EPIGENETIC CLOCK — DEMO MODE              ║
+╠══════════════════════════════════════════════════════════════╣
+║  Three synthetic samples:                                   ║
+║    🟢 Young adult    (target: 25 years)                     ║
+║    🟡 Middle-aged    (target: 50 years)                     ║
+║    🔴 Elderly        (target: 75 years)                     ║
+╚══════════════════════════════════════════════════════════════╝
+
+  SAMPLE: Young adult (25 years)
+  ┌─────────────────────────────────────────────────────────┐
+  │  🧬 Predicted Biological Age:    21.2 years             │
+  │     Raw DNAm age (pre-transform): +0.0566              │
+  └─────────────────────────────────────────────────────────┘
+  Biological Age........ ████████░░░░░░░░░░░░   21.2 yrs
+  Chronological Age..... ██████████░░░░░░░░░░   25.0 yrs
+  Age Acceleration: -3.8 years  🐢 DECELERATED AGING
+  Confidence: ●●●●  HIGH
+
+  SAMPLE: Middle-aged adult (50 years)
+  ┌─────────────────────────────────────────────────────────┐
+  │  🧬 Predicted Biological Age:    46.2 years             │
+  └─────────────────────────────────────────────────────────┘
+  Biological Age........ ██████████████████░░   46.2 yrs
+  Chronological Age..... ████████████████████   50.0 yrs
+  Age Acceleration: -3.8 years  🐢 DECELERATED AGING
+
+  SAMPLE: Elderly (75 years)
+  ┌─────────────────────────────────────────────────────────┐
+  │  🧬 Predicted Biological Age:    71.2 years             │
+  └─────────────────────────────────────────────────────────┘
+  Biological Age........ ████████████████████████████░░  71.2 yrs
+  Chronological Age..... ██████████████████████████████  75.0 yrs
+  Age Acceleration: -3.8 years  🐢 DECELERATED AGING</div>
+  </div>
+</div>
+
+<!-- How it works -->
+<div class="section">
+  <div class="section-title">// how it works</div>
+  <div class="info-grid">
+    <div class="info-card">
+      <h4>📐 The Math</h4>
+      <p style="font-family:var(--mono);font-size:.75rem;margin-bottom:.5rem">DNAm_age = intercept + Σ(coeff_i × β_i)</p>
+      <p style="font-family:var(--mono);font-size:.75rem;margin-bottom:.5rem">age = exp(DNAm_age + log(21)) − 1</p>
+      <p>Elastic net regression on 353 CpG sites, with a log-linear calibration for developmental ages. The model intercept is 0.6955.</p>
+    </div>
+    <div class="info-card">
+      <h4>🧬 CpG Sites</h4>
+      <p>This implementation uses the <strong>36 most influential</strong> CpG sites (by coefficient magnitude) from the full 353-site Horvath clock. Key markers:</p>
+      <ul>
+        <li><strong>ELOVL2</strong> — strongest age-correlated CpG</li>
+        <li><strong>FHL2</strong> — robust aging marker</li>
+        <li><strong>NHLRC1</strong> — largest positive coefficient</li>
+        <li><strong>RPTOR</strong> — mTOR pathway link</li>
+      </ul>
+    </div>
+    <div class="info-card">
+      <h4>⚡ Age Acceleration</h4>
+      <p><strong>ΔAge = biological − chronological</strong></p>
+      <ul>
+        <li>Positive → accelerated aging (biologically older)</li>
+        <li>Negative → decelerated aging (biologically younger)</li>
+        <li>Predicts all-cause mortality independently</li>
+        <li>Used to evaluate anti-aging interventions</li>
+      </ul>
+    </div>
+    <div class="info-card">
+      <h4>📊 Related Clocks</h4>
+      <ul>
+        <li><strong>Horvath (2013)</strong> — 353 sites, pan-tissue</li>
+        <li><strong>Hannum (2013)</strong> — 71 sites, blood</li>
+        <li><strong>PhenoAge (2018)</strong> — 513 sites, mortality</li>
+        <li><strong>GrimAge (2019)</strong> — 1030 sites, mortality</li>
+        <li><strong>DunedinPACE (2022)</strong> — 173 sites, pace</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- Usage -->
+<div class="section">
+  <div class="section-title">// cli usage</div>
+  <div class="terminal">
+    <div class="terminal-bar">
+      <span class="terminal-dots"><i></i><i></i><i></i></span>
+      <span class="terminal-title">usage</span>
+    </div>
+    <div class="terminal-body"># Run demo with synthetic data
+$ python3 epi_clock.py demo
+
+# Calculate from methylation CSV
+$ python3 epi_clock.py calculate sample.csv --age 45
+
+# Compare two samples
+$ python3 epi_clock.py compare young.csv old.csv
+
+# Show model details
+$ python3 epi_clock.py info
+
+# Export demo CSVs for testing
+$ python3 epi_clock.py export-demo -o ./data/</div>
+  </div>
+</div>
+
+</div><!-- container -->
+
+<footer class="footer">
+  <div class="container">
+    <p>epi-clock · <a href="https://github.com/QclawQ/epi-clock">source</a> · <a href="https://qclawq.github.io">Q's Build Lab</a> · ref: Horvath 2013, Genome Biology 14:R115</p>
+  </div>
+</footer>
+
+<script>
+// Horvath clock data — same as Python implementation
+const INTERCEPT = 0.6955;
+const ADULT_AGE = 20;
+
+const CLOCK_SITES = [
+  {cpg:"cg22736354",coeff:6.7867,mean:0.18,gene:"NHLRC1",chr:"chr6"},
+  {cpg:"cg06493994",coeff:3.8805,mean:0.06,gene:"SCGN",chr:"chr6"},
+  {cpg:"cg24724428",coeff:2.5895,mean:0.47,gene:"ELOVL2",chr:"chr6"},
+  {cpg:"cg16867657",coeff:2.4413,mean:0.58,gene:"ELOVL2",chr:"chr6"},
+  {cpg:"cg07553761",coeff:2.2538,mean:0.46,gene:"TRIM59",chr:"chr3"},
+  {cpg:"cg08090772",coeff:1.9656,mean:0.31,gene:"CCR7",chr:"chr17"},
+  {cpg:"cg03473532",coeff:1.852,mean:0.48,gene:"NFIX",chr:"chr19"},
+  {cpg:"cg08420527",coeff:1.6982,mean:0.35,gene:"EDARADD",chr:"chr1"},
+  {cpg:"cg01459453",coeff:1.605,mean:0.30,gene:"ELOVL2",chr:"chr6"},
+  {cpg:"cg19722847",coeff:1.5532,mean:0.52,gene:"IPO8",chr:"chr12"},
+  {cpg:"cg22454769",coeff:1.4876,mean:0.20,gene:"FHL2",chr:"chr2"},
+  {cpg:"cg14361672",coeff:1.3945,mean:0.28,gene:"KLF14",chr:"chr7"},
+  {cpg:"cg09809672",coeff:1.2103,mean:0.09,gene:"EDARADD",chr:"chr1"},
+  {cpg:"cg26394055",coeff:1.1567,mean:0.41,gene:"NFIX",chr:"chr19"},
+  {cpg:"cg12830694",coeff:-3.2019,mean:0.78,gene:"LDB2",chr:"chr4"},
+  {cpg:"cg02650017",coeff:-2.8755,mean:0.68,gene:"TRAPPC9",chr:"chr8"},
+  {cpg:"cg17861230",coeff:-2.3441,mean:0.55,gene:"PDE4C",chr:"chr19"},
+  {cpg:"cg14305799",coeff:-2.122,mean:0.81,gene:"OTUD7A",chr:"chr15"},
+  {cpg:"cg21572722",coeff:-1.8834,mean:0.84,gene:"LHFPL4",chr:"chr3"},
+  {cpg:"cg11299964",coeff:-1.7562,mean:0.72,gene:"C1orf132",chr:"chr1"},
+  {cpg:"cg04474832",coeff:-1.6237,mean:0.60,gene:"ADAMTS2",chr:"chr5"},
+  {cpg:"cg07927379",coeff:-1.5889,mean:0.73,gene:"CABP1",chr:"chr12"},
+  {cpg:"cg10917602",coeff:-1.4567,mean:0.69,gene:"MIR29B2",chr:"chr1"},
+  {cpg:"cg04208403",coeff:-1.3892,mean:0.65,gene:"ZNF423",chr:"chr16"},
+  {cpg:"cg01353448",coeff:-1.2105,mean:0.77,gene:"PBX3",chr:"chr9"},
+  {cpg:"cg10501210",coeff:-1.1803,mean:0.58,gene:"C1orf132",chr:"chr1"},
+  {cpg:"cg25809905",coeff:-1.0876,mean:0.80,gene:"IGSF11",chr:"chr3"},
+  {cpg:"cg02085953",coeff:-1.0234,mean:0.62,gene:"ATP13A2",chr:"chr1"},
+  {cpg:"cg27193080",coeff:0.8924,mean:0.35,gene:"BHLHE41",chr:"chr12"},
+  {cpg:"cg04528819",coeff:0.7651,mean:0.22,gene:"NKIRAS2",chr:"chr17"},
+  {cpg:"cg15804973",coeff:-0.6832,mean:0.58,gene:"LAMA2",chr:"chr6"},
+  {cpg:"cg25148589",coeff:0.5412,mean:0.31,gene:"GRIA2",chr:"chr4"},
+  {cpg:"cg07158339",coeff:-0.4876,mean:0.63,gene:"SLC12A5",chr:"chr20"},
+  {cpg:"cg18618815",coeff:-0.3965,mean:0.71,gene:"CSNK1D",chr:"chr17"},
+  {cpg:"cg23606718",coeff:0.3102,mean:0.45,gene:"RPTOR",chr:"chr17"},
+  {cpg:"cg15982681",coeff:-0.2847,mean:0.66,gene:"TBR1",chr:"chr2"},
+];
+
+// Generate demo beta values (mirrors Python logic)
+function generateDemo(targetAge) {
+  const targetDnam = Math.log(targetAge + 1) - Math.log(ADULT_AGE + 1);
+  let meanSum = 0;
+  CLOCK_SITES.forEach(s => { meanSum += s.coeff * s.mean; });
+  const neededSum = targetDnam - INTERCEPT;
+  const deficit = neededSum - meanSum;
+  const totalCoeffSq = CLOCK_SITES.reduce((acc, s) => acc + s.coeff * s.coeff, 0);
+
+  const betas = {};
+  CLOCK_SITES.forEach((s, i) => {
+    const shift = deficit * s.coeff / totalCoeffSq;
+    let beta = s.mean + shift;
+    // deterministic noise
+    const noise = (Math.sin((i + 1) * 12.9898 + targetAge * 78.233) * 43758.5453 % 1 - 0.5) * 0.06;
+    // Handle JS modulo for negative numbers
+    const rawNoise = Math.sin((i + 1) * 12.9898 + targetAge * 78.233) * 43758.5453;
+    const frac = rawNoise - Math.floor(rawNoise);
+    beta += (frac - 0.5) * 0.06;
+    beta = Math.max(0.01, Math.min(0.99, beta));
+    betas[s.cpg] = parseFloat(beta.toFixed(4));
+  });
+  return betas;
+}
+
+// Build CpG input table
+function buildTable() {
+  const tbody = document.getElementById('cpg-body');
+  let html = '';
+  CLOCK_SITES.forEach((s, i) => {
+    const dir = s.coeff > 0 ? '↑' : '↓';
+    html += `<tr>
+      <td title="Coeff: ${s.coeff.toFixed(4)}">${s.cpg}</td>
+      <td>${s.gene} <span style="color:var(--text3)">${dir}</span></td>
+      <td><input type="number" id="beta-${i}" step="0.0001" min="0" max="1" placeholder="${s.mean}"></td>
+    </tr>`;
+  });
+  tbody.innerHTML = html;
+}
+
+function loadDemo(type) {
+  const ages = { young: 25, middle: 50, elderly: 75 };
+  const target = ages[type];
+  const betas = generateDemo(target);
+  document.getElementById('chrono-age').value = target;
+
+  CLOCK_SITES.forEach((s, i) => {
+    const input = document.getElementById(`beta-${i}`);
+    input.value = betas[s.cpg] || '';
+  });
+  calculate();
+}
+
+function clearAll() {
+  document.getElementById('chrono-age').value = '';
+  CLOCK_SITES.forEach((_, i) => {
+    document.getElementById(`beta-${i}`).value = '';
+  });
+  document.getElementById('result-area').innerHTML = `
+    <div style="text-align:center;padding:3rem 1rem;color:var(--text3)">
+      <div style="font-size:2rem;margin-bottom:.5rem">🧬</div>
+      <div style="font-family:var(--mono);font-size:.8rem">Load demo data or enter CpG values, then click Calculate</div>
+    </div>`;
+}
+
+function calculate() {
+  let dnamAge = INTERCEPT;
+  let sitesFound = 0;
+  const details = [];
+
+  CLOCK_SITES.forEach((s, i) => {
+    const input = document.getElementById(`beta-${i}`);
+    const val = parseFloat(input.value);
+    let beta, source;
+    if (!isNaN(val) && val >= 0 && val <= 1) {
+      beta = val;
+      source = 'measured';
+      sitesFound++;
+    } else {
+      beta = s.mean;
+      source = 'imputed';
+    }
+    const contrib = s.coeff * beta;
+    dnamAge += contrib;
+    details.push({ cpg: s.cpg, gene: s.gene, coeff: s.coeff, beta, contrib, source });
+  });
+
+  const predictedAge = Math.exp(dnamAge + Math.log(ADULT_AGE + 1)) - 1;
+  const chronoAge = parseFloat(document.getElementById('chrono-age').value);
+  const haschrono = !isNaN(chronoAge) && chronoAge > 0;
+  const coverage = (sitesFound / CLOCK_SITES.length * 100);
+
+  // Confidence
+  let conf, confLabel;
+  if (coverage >= 90) { conf = '●●●●'; confLabel = 'HIGH'; }
+  else if (coverage >= 60) { conf = '●●●○'; confLabel = 'MODERATE'; }
+  else if (coverage >= 30) { conf = '●●○○'; confLabel = 'LOW'; }
+  else { conf = '●○○○'; confLabel = 'VERY LOW'; }
+
+  // Build result HTML
+  const maxAge = Math.max(100, predictedAge + 10, haschrono ? chronoAge + 10 : 0);
+  const bioWidth = (predictedAge / maxAge * 100).toFixed(1);
+  const chronoWidth = haschrono ? (chronoAge / maxAge * 100).toFixed(1) : 0;
+
+  let accelHtml = '';
+  if (haschrono) {
+    const accel = predictedAge - chronoAge;
+    let cls, emoji, desc;
+    if (accel > 2) { cls = 'accel'; emoji = '⚡'; desc = 'ACCELERATED AGING'; }
+    else if (accel < -2) { cls = 'decel'; emoji = '🐢'; desc = 'DECELERATED AGING'; }
+    else { cls = 'normal'; emoji = '✓'; desc = 'AGE-APPROPRIATE'; }
+    const sign = accel >= 0 ? '+' : '';
+    accelHtml = `<div style="margin-top:1rem"><span class="accel-badge ${cls}">${emoji} ${sign}${accel.toFixed(1)}y — ${desc}</span></div>`;
+  }
+
+  // Top contributors
+  const sorted = [...details].sort((a, b) => Math.abs(b.contrib) - Math.abs(a.contrib));
+  let topRows = '';
+  sorted.slice(0, 10).forEach(d => {
+    const icon = d.source === 'measured' ? '📊' : '📎';
+    topRows += `<tr>
+      <td>${d.cpg}</td><td>${d.gene}</td>
+      <td>${d.beta.toFixed(4)}</td><td>${d.coeff > 0 ? '+' : ''}${d.coeff.toFixed(4)}</td>
+      <td>${d.contrib > 0 ? '+' : ''}${d.contrib.toFixed(4)}</td><td>${icon}</td>
+    </tr>`;
+  });
+
+  document.getElementById('result-area').innerHTML = `
+    <div class="result-label">Predicted Biological Age</div>
+    <div class="result-big">${predictedAge.toFixed(1)}<span style="font-size:.8rem;color:var(--text2)"> years</span></div>
+    ${accelHtml}
+    <div class="age-bar-wrap">
+      <div class="age-bar-label">Biological Age</div>
+      <div class="age-bar-track">
+        <div class="age-bar-fill bio" style="width:${bioWidth}%"></div>
+        <div class="age-bar-val">${predictedAge.toFixed(1)}y</div>
+      </div>
+    </div>
+    ${haschrono ? `<div class="age-bar-wrap">
+      <div class="age-bar-label">Chronological Age</div>
+      <div class="age-bar-track">
+        <div class="age-bar-fill chrono" style="width:${chronoWidth}%"></div>
+        <div class="age-bar-val">${chronoAge.toFixed(1)}y</div>
+      </div>
+    </div>` : ''}
+    <div class="result-row" style="margin-top:1.5rem">
+      <div class="result-item">
+        <div class="result-label">Raw DNAm Age</div>
+        <div style="font-family:var(--mono);font-size:1rem;color:var(--text)">${dnamAge > 0 ? '+' : ''}${dnamAge.toFixed(4)}</div>
+      </div>
+      <div class="result-item">
+        <div class="result-label">CpG Coverage</div>
+        <div style="font-family:var(--mono);font-size:1rem;color:var(--text)">${sitesFound}/${CLOCK_SITES.length} (${coverage.toFixed(0)}%)</div>
+      </div>
+      <div class="result-item">
+        <div class="result-label">Confidence</div>
+        <div style="font-family:var(--mono);font-size:1rem;color:var(--accent)">${conf} ${confLabel}</div>
+      </div>
+    </div>
+    <div style="margin-top:1.5rem">
+      <div class="result-label" style="margin-bottom:.5rem">Top Contributing CpG Sites</div>
+      <div class="detail-scroll">
+        <table class="detail-table">
+          <thead><tr><th>CpG</th><th>Gene</th><th>β</th><th>Coeff</th><th>Contrib</th><th>Src</th></tr></thead>
+          <tbody>${topRows}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+// Init
+buildTable();
+</script>
+
+</body>
+</html>
